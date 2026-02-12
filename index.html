@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CityFlow — Area Team AI</title>
+    <style>
+        :root {
+            --blue: #005baa;
+            --ai-purple: #6c5ce7;
+            --bg: #f4f7f9;
+            --white: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: var(--bg);
+            color: #2d3436;
+        }
+
+        /* HEADER С НОВЫМ ЛОГО */
+        header {
+            background: var(--white);
+            border-bottom: 3px solid var(--blue);
+            padding: 10px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-img {
+            height: 50px; /* Размер под новое лого */
+            width: auto;
+        }
+
+        .logo-text {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--blue);
+            text-transform: uppercase;
+        }
+
+        .container { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            border-left: 5px solid var(--blue);
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: 1px solid #dfe6e9;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            background: var(--blue);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .akimat-reply {
+            background: #fff9e6;
+            padding: 15px;
+            border-left: 4px solid #f1c40f;
+            margin-top: 10px;
+            font-style: italic;
+        }
+
+        .view { display: none; }
+        .active { display: block; }
+        
+        #logoutBtn { background: #fab1a0; color: #d63031; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo-area">
+        <img src="logo.png" class="logo-img" alt="CityFlow Area Team">
+        <div class="logo-text">CityFlow <span style="color:var(--ai-purple)">AI</span></div>
+    </div>
+    <button id="logoutBtn" style="display:none" onclick="logout()">Выйти</button>
+</header>
+
+<div class="container">
+
+    <div id="view-login" class="view active">
+        <div class="card" style="max-width:400px; margin: 80px auto; text-align:center;">
+            <h3>Авторизация системы</h3>
+            <input id="user-name" placeholder="Ваше Имя">
+            <input id="user-iin" placeholder="Ваш ИИН (12 цифр)" maxlength="12">
+            <button onclick="auth()" style="width:100%">Войти</button>
+        </div>
+    </div>
+
+    <div id="view-citizen" class="view">
+        <h2 id="hello-text">Добро пожаловать</h2>
+        <div class="card">
+            <h3>Создать новое обращение</h3>
+            <input id="req-addr" placeholder="Ваш адрес проживания">
+            <select id="req-cat">
+                <option value="Дороги">Дороги / Ямы</option>
+                <option value="Освещение">Освещение</option>
+                <option value="Мусор">Вывоз мусора</option>
+            </select>
+            <textarea id="req-desc" rows="3" placeholder="Опишите проблему..."></textarea>
+            <input type="file" id="req-file" accept="image/*">
+            <button onclick="sendReq()">Отправить заявку</button>
+        </div>
+        <h3>Мои запросы</h3>
+        <div id="citizen-list"></div>
+    </div>
+
+    <div id="view-admin" class="view">
+        <h2>Центральная панель Акимата</h2>
+        <div id="admin-list"></div>
+    </div>
+
+</div>
+
+<script>
+    // Основная логика
+    function auth() {
+        const iin = document.getElementById('user-iin').value;
+        const name = document.getElementById('user-name').value || "Пользователь";
+        
+        if(iin.length < 12) return alert("Введите полный ИИН");
+
+        let role = "citizen";
+        if(iin === "999999999999") role = "admin";
+        if(iin === "222222222222") role = "worker";
+
+        localStorage.setItem('cf_session', JSON.stringify({iin, name, role}));
+        render();
+    }
+
+    function logout() {
+        localStorage.removeItem('cf_session');
+        location.reload();
+    }
+
+    async function sendReq() {
+        const user = JSON.parse(localStorage.getItem('cf_session'));
+        const file = document.getElementById('req-file').files[0];
+        const img = file ? await toBase64(file) : null;
+
+        const request = {
+            id: Date.now(),
+            userIin: user.iin,
+            userName: user.name,
+            address: document.getElementById('req-addr').value,
+            category: document.getElementById('req-cat').value,
+            text: document.getElementById('req-desc').value,
+            photo: img,
+            status: "На рассмотрении",
+            comment: ""
+        };
+
+        const db = JSON.parse(localStorage.getItem('cf_data')) || [];
+        db.push(request);
+        localStorage.setItem('cf_data', JSON.stringify(db));
+        alert("Заявка отправлена!");
+        render();
+    }
+
+    function render() {
+        const session = JSON.parse(localStorage.getItem('cf_session'));
+        if(!session) return;
+
+        document.getElementById('view-login').classList.remove('active');
+        document.getElementById('logoutBtn').style.display = 'block';
+        const db = JSON.parse(localStorage.getItem('cf_data')) || [];
+
+        if(session.role === 'citizen') {
+            document.getElementById('view-citizen').classList.add('active');
+            document.getElementById('hello-text').innerText = `Гражданин: ${session.name}`;
+            const myData = db.filter(r => r.userIin === session.iin);
+            document.getElementById('citizen-list').innerHTML = myData.map(r => `
+                <div class="card">
+                    <b>Статус: ${r.status}</b>
+                    <p>${r.text}</p>
+                    ${r.photo ? `<img src="${r.photo}" style="width:100%; border-radius:8px">` : ''}
+                    ${r.comment ? `<div class="akimat-reply"><b>Ответ Акимата:</b> ${r.comment}</div>` : ''}
+                </div>
+            `).reverse().join('');
+        }
+
+        if(session.role === 'admin') {
+            document.getElementById('view-admin').classList.add('active');
+            document.getElementById('admin-list').innerHTML = db.map(r => `
+                <div class="card">
+                    <b>Заявитель: ${r.userName} (${r.address})</b>
+                    <p>${r.text}</p>
+                    <select onchange="updateStatus(${r.id}, {status: this.value})">
+                        <option ${r.status==='На рассмотрении'?'selected':''}>На рассмотрении</option>
+                        <option ${r.status==='Одобрено'?'selected':''}>Одобрено</option>
+                        <option ${r.status==='Отказ'?'selected':''}>Отказ</option>
+                    </select>
+                    <textarea placeholder="Ваш комментарий жителю..." onblur="updateStatus(${r.id}, {comment: this.value})">${r.comment}</textarea>
+                </div>
+            `).join('');
+        }
+    }
+
+    function updateStatus(id, data) {
+        let db = JSON.parse(localStorage.getItem('cf_data'));
+        const idx = db.findIndex(r => r.id === id);
+        db[idx] = {...db[idx], ...data};
+        localStorage.setItem('cf_data', JSON.stringify(db));
+        if(data.status) render();
+    }
+
+    const toBase64 = file => new Promise(res => {
+        const r = new FileReader();
+        r.readAsDataURL(file);
+        r.onload = () => res(r.result);
+    });
+
+    window.onload = render;
+</script>
+</body>
+</html>
